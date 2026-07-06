@@ -1,8 +1,0 @@
-# Raw dataset - too large for GitHub (>100MB limit), download from Kaggle instead
-Dataset/loan.csv
-Dataset/~$*.xlsx
-
-# OS / editor junk
-.DS_Store
-.ipynb_checkpoints/
-.claude/
