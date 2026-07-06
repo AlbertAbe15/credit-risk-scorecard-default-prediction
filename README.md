@@ -1,6 +1,6 @@
-# Credit Risk Scorecard & Default Prediction
+# Credit Risk Default Prediction
 
-This project builds a credit risk scorecard that estimates each borrower's
+This project builds a credit risk that estimates each borrower's
 Probability of Default (PD) — the likelihood that a loan will not be repaid
 (i.e. becomes Charged Off rather than Fully Paid).
 
