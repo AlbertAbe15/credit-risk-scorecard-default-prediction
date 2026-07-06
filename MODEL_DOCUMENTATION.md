@@ -1,7 +1,7 @@
-# Credit Risk Scorecard — Full Methodology Documentation
+# Credit Risk — Probability of Default (PD) Model Documentation
 
 **Dataset:** LendingClub loans (`Dataset/loan.csv`)
-**Goal:** Predict loan default at origination (binary classification / scorecard)
+**Goal:** Predict loan default at origination (binary classification — Probability of Default)
 **Model:** Logistic Regression on Weight-of-Evidence (WoE) encoded features → **Test AUC ≈ 0.72**
 **Environment:** pandas 3.0.3, scikit-learn 1.9.0, optbinning 0.21.0 · random seed 42
 
@@ -130,7 +130,7 @@ regression.
 ## 10. Hyperparameter Tuning (5-Fold CV)
 
 **Estimator:** `LogisticRegression(max_iter=1000, random_state=42)`
-**Scoring & refit:** **ROC AUC** (threshold-independent; the standard scorecard metric, robust to imbalance)
+**Scoring & refit:** **ROC AUC** (threshold-independent; the standard credit-risk-model metric, robust to imbalance)
 
 **Grid:**
 
@@ -157,7 +157,7 @@ Best model refit on the training fold (by CV AUC), evaluated on the 30% held-out
 | Gradient-boosting benchmark (same features) | ≈ 0.725 |
 
 **Interpretation:** AUC ≈ 0.72 means the model correctly ranks a random defaulter above a random
-non-defaulter about **72% of the time** — a good, defensible result for a credit scorecard. A
+non-defaulter about **72% of the time** — a good, defensible result for a credit risk model. A
 gradient-boosting benchmark on the *same* features reaches only ≈ 0.725, confirming the ceiling is
 the **data**, not the linear model — so the interpretable logistic model loses almost nothing.
 
