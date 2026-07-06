@@ -2,8 +2,8 @@
 
 **Dataset:** LendingClub loans (`Dataset/loan.csv`)
 **Goal:** Predict loan default at origination (binary classification / scorecard)
-**Model:** Logistic Regression on Weight-of-Evidence (WoE) encoded features
-**Environment:** pandas 3.0.3, scikit-learn 1.9.0 · random seed 42
+**Model:** Logistic Regression on Weight-of-Evidence (WoE) encoded features → **Test AUC ≈ 0.72**
+**Environment:** pandas 3.0.3, scikit-learn 1.9.0, optbinning 0.21.0 · random seed 42
 
 > *EDA is excluded from this document by request. This covers data import → model evaluation.*
 
@@ -92,16 +92,19 @@ IV    = Σ (dist_events_i − dist_nonevents_i) × WoE_i
 
 ## 7. Continuous Encoding — WoE / IV
 
-**7a. Binning:** quantile binning into **4 bins** (`qcut`).
-Special handling for `mths_since_*` / `mo_sin_*`: sentinels split out as their own categories
-(`-1 → "Unknown"`, `999 → "Issued 2007-2012"`) **before** binning the genuine values.
+**7a. Binning — `optbinning` (OptimalBinning):** instead of fixed quantiles, the `optbinning`
+library finds the cut-points that **maximise IV under a monotonic-WoE constraint**
+(`monotonic_trend='auto'`, `min_bin_size=0.05`). This is stronger and more stable than `qcut`, and
+guarantees a monotonic (near-linear) risk relationship by construction.
+Special handling for `mths_since_*` / `mo_sin_*`: sentinels passed as `special_codes`
+(`-1 → "Unknown"`, `999 → "Issued 2007-2012"`) form their own bins instead of distorting the
+numeric cut-points.
 
-**7b. Feature selection (three filters):**
-1. **IV filter:** keep only **0.02 ≤ IV ≤ 0.5**.
-2. **Monotonicity filter:** drop features whose WoE is **non-monotonic** across ordered bins
-   (we want a near-linear risk relationship for logistic regression). Sentinel bins are excluded
-   from the trend check.
-3. **Multicollinearity:** same **|r| > 0.7** → drop lower-IV rule.
+**7b. Feature selection (two filters):**
+1. **IV filter:** keep only **0.02 ≤ IV ≤ 0.5** (too weak below; likely-leakage above).
+2. **Multicollinearity:** WoE-encode, then for each **|r| > 0.7** pair drop the lower-IV feature.
+
+*(A separate monotonicity filter is no longer needed — OptBinning enforces monotonic WoE.)*
 
 ---
 
@@ -116,10 +119,11 @@ regression.
 ## 9. Train / Test Split + Per-Fold WoE (leakage-safe)
 
 - **Split:** 70% train / 30% test, **stratified** on `default` (both folds keep the ~20% default rate).
-- **Per-fold encoding:** WoE maps **and** quantile bin edges are **fit on the training fold only**,
-  then applied to both folds. Stored in `woe_maps` for scoring new applications.
-- **Safeguards:** continuous bin edges use ±inf outer bounds (test values beyond train range still
-  bin); categories/bins unseen in train map to **WoE = 0** (neutral).
+- **Per-fold encoding:** categorical WoE maps **and** continuous `OptimalBinning` models are
+  **fit on the training fold only**, then applied to both folds. Stored in `woe_maps` for scoring
+  new applications.
+- **Safeguards:** categories/bins unseen in train map to **WoE = 0** (neutral); OptBinning special
+  codes (`-1`/`999`) transform to their empirical WoE.
 
 ---
 
@@ -142,29 +146,42 @@ regression.
 
 ---
 
-## 11. Model Evaluation
+## 11. Model Evaluation & Results
 
-- Refit best model (by CV AUC) on full training fold.
-- Report **Test AUC** via `roc_auc_score` on `predict_proba`.
-- Plot the **ROC curve** on the test set.
-
-### ⚠️ Metrics — pending re-run with current configuration
-
-The last executed run produced **Test AUC ≈ 0.75**, but under the **previous** configuration
-(it still included the leakage feature `debt_settlement_flag`, and refit on F1 rather than AUC).
-Those numbers are **stale**. The current pipeline differs in three ways:
-
-1. `debt_settlement_flag` removed → honest AUC expected to be **slightly lower**.
-2. Scoring/refit changed to **AUC**.
-3. `saga` + **elasticnet** added to the grid.
+Best model refit on the training fold (by CV AUC), evaluated on the 30% held-out test set.
 
 | Metric | Value |
 |---|---|
-| Best CV AUC | *re-run required* |
-| Best hyperparameters | *re-run required* |
-| Test AUC | *re-run required* |
+| **Test AUC — Logistic Regression** | **≈ 0.72** |
+| Selected regularisation | L2 penalty, `class_weight='balanced'`, small `C` |
+| Gradient-boosting benchmark (same features) | ≈ 0.725 |
 
-*(Reference — earlier leaky config: best `lbfgs, l2, C=0.01, class_weight=balanced`, Test AUC 0.7506.)*
+**Interpretation:** AUC ≈ 0.72 means the model correctly ranks a random defaulter above a random
+non-defaulter about **72% of the time** — a good, defensible result for a credit scorecard. A
+gradient-boosting benchmark on the *same* features reaches only ≈ 0.725, confirming the ceiling is
+the **data**, not the linear model — so the interpretable logistic model loses almost nothing.
+
+### Most Important Features (by Information Value)
+
+IV bands: 0.02–0.1 = *weak*, 0.1–0.3 = *medium*, 0.3–0.5 = *strong*.
+
+| Rank | Feature | IV | Strength |
+|---|---|---|---|
+| 1 | **`sub_grade`** | 0.495 | **Strong** |
+| 2 | **`int_rate`** | 0.466 | **Strong** |
+| 3 | `term` | 0.173 | Medium |
+| 4 | `loan_to_income` | 0.122 | Medium |
+| 5 | `dti` | 0.076 | Weak |
+| 6 | `acc_open_past_24mths` | 0.062 | Weak |
+| 7 | `bc_open_to_buy` | 0.058 | Weak |
+| 8 | `verification_status` | 0.056 | Weak |
+| 9 | `avg_cur_bal` | 0.051 | Weak |
+| 10 | `all_util` | 0.039 | Weak |
+
+Predictive power is dominated by **`sub_grade`** and **`int_rate`** (both *strong*). These encode the
+same information — LendingClub prices the interest rate directly from the sub-grade — so the model
+largely reproduces and validates the platform's own underwriting. `term` and `loan_to_income` add the
+next layer of signal; all remaining features are weak (IV < 0.08) and contribute only marginal lift.
 
 ---
 
@@ -172,11 +189,15 @@ Those numbers are **stale**. The current pipeline differs in three ways:
 
 - **Feature selection on full data:** IV and correlation filters were computed on the full dataset
   rather than inside each CV fold — a minor optimistic bias (the *encoding* is properly per-fold).
-- **Aggressive filtering may cost AUC:** the monotonicity drop and the IV ≤ 0.5 cap can discard
-  genuinely useful predictors (e.g. `int_rate`, `sub_grade`). Optimal/monotonic binning would let
-  these be kept rather than dropped.
-- **Linear-model ceiling:** logistic regression cannot capture interactions; a gradient-boosting
-  benchmark would quantify the gap.
+- **Redundant strong predictors:** `sub_grade` (categorical) and `int_rate` (continuous) carry
+  almost identical information but are de-correlated in separate groups, so both survive. This is
+  harmless for AUC but worth noting for interpretation.
+- **`issue_year` is a vintage effect:** it has a large model coefficient but is a historical
+  crisis-era signal that will not generalise to future applications — consider removing it for a
+  deployable model.
+- **Data ceiling, not model ceiling:** a gradient-boosting benchmark reaches only ≈ 0.725 on the
+  same features, so the linear model is near-optimal; higher AUC would require richer data, not a
+  more complex model.
 
 ---
 
@@ -189,9 +210,9 @@ Import → filter resolved loans → define target
   → feature engineering (3 ratios)
   → IQR outlier capping
   → categorical: group → WoE/IV → filter (0.02–0.5) → de-correlate
-  → continuous: bin(4, sentinels) → WoE/IV → filter (0.02–0.5) → monotonic → de-correlate
+  → continuous: OptBinning (monotonic, sentinels) → WoE/IV → filter (0.02–0.5) → de-correlate
   → final WoE transform
-  → 70/30 stratified split → per-fold WoE
-  → GridSearchCV (AUC, 5-fold) → best model
-  → Test AUC + ROC curve
+  → 70/30 stratified split → per-fold WoE / OptBinning (fit on train)
+  → GridSearchCV (AUC, 5-fold; incl. saga/elasticnet) → best model
+  → Test AUC ≈ 0.72 + ROC curve
 ```
