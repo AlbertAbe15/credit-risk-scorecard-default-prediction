@@ -1,0 +1,1034 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Credit Risk Dashboard — LendingClub</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+/* ── Reset & Variables ───────────────────────────── */
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --blue:#2563EB;--blue-light:#DBEAFE;--blue-dark:#1D4ED8;
+  --red:#DC2626;--red-light:#FEE2E2;
+  --green:#16A34A;--green-light:#DCFCE7;
+  --orange:#D97706;--orange-light:#FEF3C7;
+  --gray-50:#F8FAFC;--gray-100:#F1F5F9;--gray-200:#E2E8F0;
+  --gray-400:#94A3B8;--gray-600:#475569;--gray-800:#1E293B;--gray-900:#0F172A;
+  --radius:10px;--shadow:0 1px 4px rgba(0,0,0,.08);
+}
+body{font-family:'Segoe UI',system-ui,sans-serif;background:var(--gray-100);color:var(--gray-800);min-height:100vh}
+
+/* ── Header ──────────────────────────────────────── */
+.topbar{background:var(--gray-900);color:#fff;padding:0 32px;display:flex;align-items:center;justify-content:space-between;height:58px;position:sticky;top:0;z-index:100;box-shadow:0 2px 8px rgba(0,0,0,.3)}
+.topbar-left{display:flex;align-items:center;gap:12px}
+.logo{width:32px;height:32px;background:var(--blue);border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:1rem}
+.topbar h1{font-size:1rem;font-weight:600;letter-spacing:-.3px}
+.topbar-sub{font-size:.75rem;color:var(--gray-400);margin-top:1px}
+.topbar-right{font-size:.75rem;color:var(--gray-400)}
+
+/* ── Nav Tabs ────────────────────────────────────── */
+.navtabs{background:#fff;border-bottom:1px solid var(--gray-200);padding:0 32px;display:flex;gap:0;position:sticky;top:58px;z-index:99}
+.navtab{padding:14px 20px;font-size:.85rem;font-weight:500;color:var(--gray-600);cursor:pointer;border-bottom:2px solid transparent;white-space:nowrap;transition:all .15s}
+.navtab:hover{color:var(--blue)}
+.navtab.active{color:var(--blue);border-bottom-color:var(--blue);font-weight:600}
+
+/* ── Filter Bar ──────────────────────────────────── */
+.filterbar{background:#fff;border-bottom:1px solid var(--gray-200);padding:10px 32px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.filter-reset{font-size:.78rem;color:var(--blue);cursor:pointer;padding:6px 12px;border-radius:6px;background:var(--blue-light);font-weight:500;white-space:nowrap;border:none}
+.filter-reset:hover{background:#BFDBFE}
+
+/* ── Dropdown filter ─────────────────────────────── */
+.dd-wrap{position:relative}
+.dd-btn{display:flex;align-items:center;gap:6px;padding:6px 12px;border:1.5px solid var(--gray-200);border-radius:8px;background:#fff;font-size:.82rem;color:var(--gray-700);cursor:pointer;user-select:none;white-space:nowrap;min-width:120px;justify-content:space-between;transition:border-color .15s}
+.dd-btn:hover,.dd-btn.open{border-color:var(--blue);color:var(--blue)}
+.dd-btn.has-selection{border-color:var(--blue);background:var(--blue-light);color:var(--blue-dark);font-weight:600}
+.dd-arrow{font-size:.65rem;transition:transform .2s;opacity:.6}
+.dd-btn.open .dd-arrow{transform:rotate(180deg)}
+.dd-badge{background:var(--blue);color:#fff;border-radius:10px;font-size:.68rem;font-weight:700;padding:1px 6px;margin-left:2px}
+.dd-panel{display:none;position:absolute;top:calc(100% + 4px);left:0;min-width:160px;background:#fff;border:1.5px solid var(--gray-200);border-radius:10px;box-shadow:0 4px 16px rgba(0,0,0,.12);z-index:200;padding:6px 0;max-height:280px;overflow-y:auto}
+.dd-panel.open{display:block}
+.dd-option{display:flex;align-items:center;gap:8px;padding:7px 14px;font-size:.82rem;color:var(--gray-700);cursor:pointer;transition:background .1s}
+.dd-option:hover{background:var(--gray-50)}
+.dd-option input[type=checkbox]{accent-color:var(--blue);width:14px;height:14px;cursor:pointer}
+.dd-option.selected{color:var(--blue);font-weight:600}
+.dd-divider{height:1px;background:var(--gray-200);margin:4px 0}
+
+/* ── Page ────────────────────────────────────────── */
+.page{display:none;padding:24px 32px 48px}
+.page.active{display:block}
+
+/* ── KPI Row ─────────────────────────────────────── */
+.kpi-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px;margin-bottom:22px}
+.kpi{background:#fff;border-radius:var(--radius);padding:18px 20px;box-shadow:var(--shadow);border-left:3px solid var(--blue)}
+.kpi.danger{border-color:var(--red)}.kpi.success{border-color:var(--green)}.kpi.warn{border-color:var(--orange)}
+.kpi-label{font-size:.72rem;color:var(--gray-400);text-transform:uppercase;letter-spacing:.05em;margin-bottom:5px}
+.kpi-value{font-size:1.7rem;font-weight:700;line-height:1}
+.kpi-sub{font-size:.73rem;color:var(--gray-400);margin-top:4px}
+
+/* ── Grid ────────────────────────────────────────── */
+.grid{display:grid;gap:16px;margin-bottom:16px}
+.g2{grid-template-columns:repeat(auto-fit,minmax(380px,1fr))}
+.g3{grid-template-columns:repeat(auto-fit,minmax(280px,1fr))}
+.g1{grid-template-columns:1fr}
+
+.card{background:#fff;border-radius:var(--radius);padding:20px;box-shadow:var(--shadow)}
+.card-title{font-size:.9rem;font-weight:600;color:var(--gray-800);margin-bottom:3px}
+.card-sub{font-size:.75rem;color:var(--gray-400);margin-bottom:16px}
+.chart-wrap{position:relative}
+
+/* ── Segment Explorer ────────────────────────────── */
+#seg-result{background:#fff;border-radius:var(--radius);padding:24px;box-shadow:var(--shadow);margin-top:16px}
+.seg-metric{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:12px}
+.seg-box{border:1.5px solid var(--gray-200);border-radius:8px;padding:14px;text-align:center}
+.seg-box-label{font-size:.72rem;color:var(--gray-400);text-transform:uppercase;letter-spacing:.05em;margin-bottom:4px}
+.seg-box-value{font-size:1.5rem;font-weight:700}
+.seg-gauge{width:100%;height:10px;background:var(--gray-200);border-radius:5px;margin-top:8px;overflow:hidden}
+.seg-gauge-fill{height:100%;border-radius:5px;transition:width .5s ease}
+
+/* ── Profiler ────────────────────────────────────── */
+.profiler-tabs{display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap}
+.ptab{padding:6px 14px;border-radius:20px;font-size:.8rem;cursor:pointer;border:1.5px solid var(--gray-200);background:#fff;color:var(--gray-600);transition:all .12s}
+.ptab:hover{border-color:var(--blue);color:var(--blue)}
+.ptab.active{background:var(--blue);color:#fff;border-color:var(--blue)}
+
+.stat-grid{display:grid;grid-template-columns:1fr 1fr;gap:0;border:1.5px solid var(--gray-200);border-radius:8px;overflow:hidden;margin-bottom:16px}
+.stat-head{padding:10px 16px;font-size:.78rem;font-weight:600;text-transform:uppercase;letter-spacing:.05em}
+.stat-nd-head{background:var(--blue-light);color:var(--blue-dark)}
+.stat-d-head{background:var(--red-light);color:var(--red)}
+.stat-row{display:contents}
+.stat-row:hover .stat-cell{background:var(--gray-50)}
+.stat-cell{padding:9px 16px;font-size:.83rem;border-top:1px solid var(--gray-200)}
+.stat-cell .label{font-size:.72rem;color:var(--gray-400);margin-bottom:2px}
+.stat-cell .val{font-weight:600}
+.stat-cell .diff{font-size:.72rem;margin-left:6px}
+.diff.up{color:var(--red)}.diff.down{color:var(--green)}
+.stat-cell.nd{border-right:1px solid var(--gray-200)}
+
+/* ── Heatmap table ───────────────────────────────── */
+.htable{width:100%;border-collapse:collapse;font-size:.82rem}
+.htable th{background:var(--gray-50);padding:9px 12px;text-align:center;font-weight:600;color:var(--gray-400);border-bottom:2px solid var(--gray-200)}
+.htable td{padding:10px 14px;text-align:center;font-weight:600;border-bottom:1px solid var(--gray-200)}
+.htable tr:last-child td{border-bottom:none}
+.htable .grade-cell{text-align:left;padding-left:16px;font-weight:700;color:var(--gray-800)}
+
+/* ── Legend ──────────────────────────────────────── */
+.legend{display:flex;gap:16px;align-items:center;margin-bottom:14px;flex-wrap:wrap}
+.legend-item{display:flex;align-items:center;gap:6px;font-size:.78rem;color:var(--gray-600)}
+.legend-dot{width:12px;height:12px;border-radius:50%}
+
+/* ── Insight pills ───────────────────────────────── */
+.pills{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.pill{font-size:.73rem;padding:3px 9px;border-radius:12px;background:var(--blue-light);color:var(--blue-dark);border:1px solid #BFDBFE}
+.pill.red{background:var(--red-light);color:var(--red);border-color:#FECACA}
+.pill.green{background:var(--green-light);color:var(--green);border-color:#BBF7D0}
+.pill.orange{background:var(--orange-light);color:var(--orange);border-color:#FDE68A}
+
+/* ── Alert ───────────────────────────────────────── */
+.alert{background:var(--orange-light);border:1px solid #FDE68A;border-radius:8px;padding:12px 16px;font-size:.8rem;color:#78350F;margin-top:14px;line-height:1.6}
+
+/* ── Section header ──────────────────────────────── */
+.section-header{margin-bottom:14px}
+.section-header h2{font-size:1.05rem;font-weight:700;color:var(--gray-800)}
+.section-header p{font-size:.8rem;color:var(--gray-400);margin-top:2px}
+
+/* ── Responsive ──────────────────────────────────── */
+@media(max-width:700px){
+  .topbar,.navtabs,.filterbar,.page{padding-left:16px;padding-right:16px}
+  .g2,.g3{grid-template-columns:1fr}
+  .kpi-value{font-size:1.4rem}
+}
+</style>
+</head>
+<body>
+
+<!-- ── HEADER ─────────────────────────────────────── -->
+<div class="topbar">
+  <div class="topbar-left">
+    <div class="logo">📊</div>
+    <div>
+      <div class="topbar h1" style="font-size:1rem;font-weight:600">Credit Risk Dashboard</div>
+    </div>
+  </div>
+  <div class="topbar-right">June 2026 · For Stakeholder Review</div>
+</div>
+
+<!-- ── NAV TABS ───────────────────────────────────── -->
+<div class="navtabs">
+  <div class="navtab active" onclick="switchTab('overview')">📈 Overview</div>
+  <div class="navtab" onclick="switchTab('profiler')">🔍 Loan Profiler</div>
+  <div class="navtab" onclick="switchTab('segment')">🎯 Segment Explorer</div>
+  <div class="navtab" onclick="switchTab('heatmap')">🗺️ Risk Heatmaps</div>
+</div>
+
+<!-- ── FILTER BAR ─────────────────────────────────── -->
+<div class="filterbar" id="filterbar">
+  <div class="dd-wrap" id="dd-grade"></div>
+  <div class="dd-wrap" id="dd-term"></div>
+  <div class="dd-wrap" id="dd-purpose"></div>
+  <button class="filter-reset" onclick="resetFilters()">↺ Reset All</button>
+</div>
+
+<!-- ═══════════════════════════════════════════════════
+     PAGE 1 — OVERVIEW
+═══════════════════════════════════════════════════ -->
+<div class="page active" id="page-overview">
+
+  <div class="kpi-row" id="kpi-row">
+    <div class="kpi">
+      <div class="kpi-label">Total Loans</div>
+      <div class="kpi-value" id="kpi-total">1,332,021</div>
+      <div class="kpi-sub">Closed loans analysed</div>
+    </div>
+    <div class="kpi danger">
+      <div class="kpi-label">Default Rate</div>
+      <div class="kpi-value" id="kpi-rate" style="color:var(--red)">21.6%</div>
+      <div class="kpi-sub" id="kpi-def-count">288,081 defaults</div>
+    </div>
+    <div class="kpi success">
+      <div class="kpi-label">Non-Default</div>
+      <div class="kpi-value" id="kpi-nd" style="color:var(--green)">78.4%</div>
+      <div class="kpi-sub" id="kpi-nd-count">1,043,940 paid</div>
+    </div>
+    <div class="kpi warn">
+      <div class="kpi-label">Highest Risk Grade</div>
+      <div class="kpi-value" style="color:var(--orange)">G</div>
+      <div class="kpi-sub">51.4% default rate</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">Safest Group</div>
+      <div class="kpi-value" style="color:var(--blue)">A</div>
+      <div class="kpi-sub">6.7% default rate</div>
+    </div>
+  </div>
+
+  <div class="grid g2">
+    <div class="card">
+      <div class="card-title">Default vs Non-Default</div>
+      <div class="card-sub">Distribution of loan outcomes across closed loans</div>
+      <div class="chart-wrap" style="height:260px"><canvas id="c-donut"></canvas></div>
+      <div class="pills">
+        <span class="pill red">4:1 class imbalance</span>
+        <span class="pill orange">Class weighting needed in model</span>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-title">Default Rate by Grade</div>
+      <div class="card-sub">Monotonic A→G risk gradient — strongest single predictor</div>
+      <div class="chart-wrap" style="height:260px"><canvas id="c-grade"></canvas></div>
+      <div class="pills">
+        <span class="pill red">Grade G: 51.4%</span>
+        <span class="pill green">Grade A: 6.7%</span>
+        <span class="pill">7.6× risk difference</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="grid g3">
+    <div class="card">
+      <div class="card-title">Default Rate by Term</div>
+      <div class="card-sub">60-month loans nearly 2× riskier</div>
+      <div class="chart-wrap" style="height:200px"><canvas id="c-term"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="card-title">Default Rate by Interest Rate</div>
+      <div class="card-sub">Near-linear risk escalation with rate</div>
+      <div class="chart-wrap" style="height:200px"><canvas id="c-int"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="card-title">Default Rate by DTI</div>
+      <div class="card-sub">Monotonic — ideal WoE feature</div>
+      <div class="chart-wrap" style="height:200px"><canvas id="c-dti"></canvas></div>
+    </div>
+  </div>
+
+  <div class="grid g2">
+    <div class="card">
+      <div class="card-title">Default Rate by Loan Purpose</div>
+      <div class="card-sub">Small business 2.6× riskier than wedding loans</div>
+      <div class="chart-wrap" style="height:260px"><canvas id="c-purpose"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="card-title">Home Ownership & Verification Status</div>
+      <div class="card-sub">Mortgage holders default least; Verified paradox explained below</div>
+      <div class="chart-wrap" style="height:220px"><canvas id="c-home"></canvas></div>
+      <div class="alert">⚠️ <b>Verification Paradox:</b> "Verified" defaults more (25.4%) than "Not Verified" (16.2%). This reflects selection bias — the platform tends to verify higher-risk applicants.</div>
+    </div>
+  </div>
+
+</div>
+
+<!-- ═══════════════════════════════════════════════════
+     PAGE 2 — LOAN PROFILER
+═══════════════════════════════════════════════════ -->
+<div class="page" id="page-profiler">
+  <div class="section-header">
+    <h2>🔍 Loan Profiler — Default vs Non-Default Characteristics</h2>
+    <p>Compare the financial profile of borrowers who defaulted vs those who fully paid. Select a feature to see its distribution.</p>
+  </div>
+
+  <div class="profiler-tabs" id="ptabs">
+    <div class="ptab active" onclick="selectProfiler('int_rate',this)">Interest Rate</div>
+    <div class="ptab" onclick="selectProfiler('dti',this)">DTI</div>
+    <div class="ptab" onclick="selectProfiler('loan_amnt',this)">Loan Amount</div>
+    <div class="ptab" onclick="selectProfiler('annual_inc',this)">Annual Income</div>
+    <div class="ptab" onclick="selectProfiler('revol_util',this)">Revolving Util %</div>
+    <div class="ptab" onclick="selectProfiler('installment',this)">Installment ($)</div>
+  </div>
+
+  <div class="grid g2">
+    <div class="card">
+      <div class="card-title" id="prof-chart-title">Interest Rate Distribution</div>
+      <div class="card-sub">Density distribution — default vs non-default borrowers</div>
+      <div class="legend">
+        <div class="legend-item"><div class="legend-dot" style="background:var(--blue)"></div>Non-Default</div>
+        <div class="legend-item"><div class="legend-dot" style="background:var(--red)"></div>Default</div>
+      </div>
+      <div class="chart-wrap" style="height:280px"><canvas id="c-profiler-hist"></canvas></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title" id="prof-stat-title">Summary Statistics</div>
+      <div class="card-sub">Median, IQR, mean comparison between default outcomes</div>
+
+      <div class="stat-grid">
+        <div class="stat-head stat-nd-head">🟦 Non-Default</div>
+        <div class="stat-head stat-d-head">🟥 Default</div>
+
+        <div class="stat-row">
+          <div class="stat-cell nd">
+            <div class="label">Mean</div>
+            <div class="val" id="nd-mean">—</div>
+          </div>
+          <div class="stat-cell">
+            <div class="label">Mean</div>
+            <div class="val" id="d-mean">—</div>
+          </div>
+        </div>
+
+        <div class="stat-row">
+          <div class="stat-cell nd">
+            <div class="label">Median (P50)</div>
+            <div class="val" id="nd-median">—</div>
+          </div>
+          <div class="stat-cell">
+            <div class="label">Median (P50)</div>
+            <div class="val" id="d-median">—</div>
+          </div>
+        </div>
+
+        <div class="stat-row">
+          <div class="stat-cell nd">
+            <div class="label">25th Percentile</div>
+            <div class="val" id="nd-p25">—</div>
+          </div>
+          <div class="stat-cell">
+            <div class="label">25th Percentile</div>
+            <div class="val" id="d-p25">—</div>
+          </div>
+        </div>
+
+        <div class="stat-row">
+          <div class="stat-cell nd">
+            <div class="label">75th Percentile</div>
+            <div class="val" id="nd-p75">—</div>
+          </div>
+          <div class="stat-cell">
+            <div class="label">75th Percentile</div>
+            <div class="val" id="d-p75">—</div>
+          </div>
+        </div>
+      </div>
+
+      <div style="margin-top:8px">
+        <div class="card-sub" style="margin-bottom:8px;font-weight:600;color:var(--gray-600)">Mean comparison</div>
+        <div id="mean-compare-bar" style="display:flex;gap:8px;align-items:center;font-size:.8rem;flex-wrap:wrap"></div>
+      </div>
+
+      <div class="pills" id="prof-pills" style="margin-top:12px"></div>
+    </div>
+  </div>
+
+  <!-- Full summary table -->
+  <div class="card" style="margin-top:0">
+    <div class="card-title">All Features — Side-by-Side Comparison</div>
+    <div class="card-sub">Median value for default vs non-default. Red = higher default value (risk flag). Green = lower default value (protective).</div>
+    <div style="overflow-x:auto">
+      <table class="htable" id="full-stat-table">
+        <thead>
+          <tr>
+            <th style="text-align:left;padding-left:16px">Feature</th>
+            <th>Non-Default Median</th>
+            <th>Default Median</th>
+            <th>Difference</th>
+            <th>Direction</th>
+          </tr>
+        </thead>
+        <tbody id="full-stat-tbody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════
+     PAGE 3 — SEGMENT EXPLORER
+═══════════════════════════════════════════════════ -->
+<div class="page" id="page-segment">
+  <div class="section-header">
+    <h2>🎯 Segment Explorer</h2>
+    <p>Use the filter bar above to select Grade, Term, and/or Purpose. The segment breakdown will update live.</p>
+  </div>
+
+  <!-- Segment KPIs -->
+  <div id="seg-result">
+    <div style="font-size:.9rem;color:var(--gray-400);text-align:center;padding:40px">
+      ← Select filters above to explore a specific segment
+    </div>
+  </div>
+
+  <div class="grid g2" style="margin-top:16px">
+    <div class="card">
+      <div class="card-title">Default Rate by Grade × Term</div>
+      <div class="card-sub">Each grade — compare 36 vs 60-month default rate</div>
+      <div class="chart-wrap" style="height:280px"><canvas id="c-grade-term"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="card-title">Default Rate by Grade × Loan Purpose</div>
+      <div class="card-sub">Top 5 purposes across all grades</div>
+      <div class="chart-wrap" style="height:280px"><canvas id="c-grade-purpose"></canvas></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">Segment Default Rates — All Combinations</div>
+    <div class="card-sub" id="seg-table-sub">Showing all Grade × Term × Purpose segments. Use filters to narrow down.</div>
+    <div style="overflow-x:auto;max-height:420px;overflow-y:auto">
+      <table class="htable" id="seg-table">
+        <thead style="position:sticky;top:0;z-index:5">
+          <tr>
+            <th style="text-align:left;padding-left:16px">Grade</th>
+            <th>Term</th>
+            <th>Purpose</th>
+            <th>Loans</th>
+            <th onclick="sortSegTable('rate')" style="cursor:pointer">Default Rate ▼</th>
+          </tr>
+        </thead>
+        <tbody id="seg-tbody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════
+     PAGE 4 — HEATMAPS
+═══════════════════════════════════════════════════ -->
+<div class="page" id="page-heatmap">
+  <div class="section-header">
+    <h2>🗺️ Risk Heatmaps</h2>
+    <p>Interaction effects between loan grade, amount, and term. Darker red = higher default rate.</p>
+  </div>
+
+  <div class="grid g2">
+    <div class="card">
+      <div class="card-title">Grade × Loan Amount</div>
+      <div class="card-sub">Higher grade + larger loan compounds risk significantly</div>
+      <div style="overflow-x:auto"><table class="htable" id="hm-grade-amnt"></table></div>
+      <div class="pills" style="margin-top:12px">
+        <span class="pill red">Grade G × $10-20k: 53.7%</span>
+        <span class="pill green">Grade A × $20-30k: 6.3%</span>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-title">Grade × Loan Term</div>
+      <div class="card-sub">60-month loans consistently riskier within every grade</div>
+      <div style="overflow-x:auto"><table class="htable" id="hm-grade-term"></table></div>
+      <div class="pills" style="margin-top:12px">
+        <span class="pill red">Grade G × 60 months: 51.9%</span>
+        <span class="pill green">Grade A × 36 months: 6.6%</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">Grade × Purpose — Default Rate Matrix</div>
+    <div class="card-sub">Top 5 loan purposes across all grades</div>
+    <div style="overflow-x:auto"><table class="htable" id="hm-grade-purpose"></table></div>
+  </div>
+
+  <!-- Color legend -->
+  <div class="card" style="margin-top:0">
+    <div class="card-title">Color Scale Guide</div>
+    <div style="display:flex;align-items:center;gap:0;margin-top:10px;border-radius:6px;overflow:hidden;height:22px;width:100%;max-width:400px" id="colorscale"></div>
+    <div style="display:flex;justify-content:space-between;max-width:400px;font-size:.73rem;color:var(--gray-400);margin-top:4px">
+      <span>0%</span><span>20%</span><span>40%</span><span>60%</span>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════
+     DATA & SCRIPTS
+═══════════════════════════════════════════════════ -->
+<script>
+// ── Embedded Data ─────────────────────────────────
+const DATA = {"kpi":{"total":1332021,"n_default":288081,"n_nondefault":1043940,"default_rate":21.63},"histograms":{"int_rate":{"labels":["0.0–1.4","1.4–2.8","2.8–4.2","4.2–5.6","5.6–7.0","7.0–8.4","8.4–9.8","9.8–11.2","11.2–12.6","12.6–14.0","14.0–15.4","15.4–16.8","16.8–18.2","18.2–19.6","19.6–21.0","21.0–22.4","22.4–23.8","23.8–25.2","25.2–26.6","26.6–28.0","28.0–29.4","29.4–30.8","30.8–32.2","32.2–33.6","33.6–35.0"],"nondefault":[0,0,0,0.018502,0.046011,0.089258,0.055832,0.078005,0.088724,0.103397,0.061774,0.049297,0.040101,0.033168,0.015649,0.010995,0.007174,0.00744,0.004954,0.000963,0.000927,0.001544,0.00057,0,0],"default":[0,0,0,0.002861,0.008946,0.032062,0.02777,0.049083,0.069363,0.110229,0.07391,0.069789,0.069703,0.064754,0.035531,0.025841,0.017805,0.022712,0.016912,0.004183,0.00396,0.006214,0.002658,0,0]},"dti":{"labels":["0–2.4","2.4–4.8","4.8–7.2","7.2–9.6","9.6–12","12–14.4","14.4–16.8","16.8–19.2","19.2–21.6","21.6–24","24–26.4","26.4–28.8","28.8–31.2","31.2–33.6","33.6–36","36–38.4","38.4–40.8","40.8–43.2","43.2–45.6","45.6–48","48–50.4","50.4–52.8","52.8–55.2","55.2–57.6","57.6–60"],"nondefault":[0.00671,0.014094,0.022896,0.031455,0.038945,0.043904,0.044804,0.04342,0.039706,0.034434,0.028613,0.023029,0.017229,0.012453,0.007729,0.003734,0.00196,0.000291,0.000238,0.000188,0.000137,0.000081,0.000061,0.000061,0.000493],"default":[0.005243,0.009736,0.015888,0.022626,0.029584,0.035695,0.039549,0.041291,0.040905,0.038739,0.034996,0.030643,0.024871,0.0197,0.013268,0.006822,0.003715,0.000593,0.000557,0.000414,0.000362,0.000171,0.000123,0.000132,0.001043]},"loan_amnt":{"labels":["0–2k","2–4k","4–6k","6–8k","8–10k","10–12k","12–14k","14–16k","16–18k","18–20k","20–22k","22–24k","24–26k","26–28k","28–30k","30–32k","32–34k","34–36k","36–38k","38–40k"],"nondefault":[7e-6,2.7e-5,4.6e-5,5e-5,4.6e-5,5.7e-5,4.4e-5,4.5e-5,2.5e-5,2.1e-5,3.8e-5,9e-6,2.8e-5,5e-6,1.1e-5,1.2e-5,4e-6,1.9e-5,1e-6,3e-6],"default":[4e-6,2e-5,3.7e-5,3.9e-5,3.8e-5,5.8e-5,4.3e-5,4.8e-5,3e-5,2.6e-5,4.3e-5,1.1e-5,3.2e-5,7e-6,1.1e-5,1.6e-5,6e-6,2.5e-5,1e-6,3e-6]},"annual_inc":{"labels":["0–12.5k","12.5–25k","25–37.5k","37.5–50k","50–62.5k","62.5–75k","75–87.5k","87.5–100k","100–112.5k","112.5–125k","125–137.5k","137.5–150k","150–162.5k","162.5–175k","175–187.5k","187.5–200k","200–212.5k","212.5–225k","225–237.5k","237.5–250k"],"nondefault":[0,2e-6,8e-6,1.2e-5,1.5e-5,1e-5,1e-5,6e-6,5e-6,3e-6,2e-6,1e-6,2e-6,1e-6,1e-6,0,1e-6,0,0,0],"default":[0,3e-6,1e-5,1.3e-5,1.6e-5,1e-5,9e-6,5e-6,4e-6,2e-6,2e-6,1e-6,1e-6,0,1e-6,0,0,0,0,0]},"revol_util":{"labels":["0–5%","5–10%","10–15%","15–20%","20–25%","25–30%","30–35%","35–40%","40–45%","45–50%","50–55%","55–60%","60–65%","65–70%","70–75%","75–80%","80–85%","85–90%","90–95%","95–100%"],"nondefault":[0.005152,0.004946,0.006245,0.007698,0.009125,0.010612,0.012027,0.012942,0.013355,0.013852,0.013955,0.013808,0.01323,0.012489,0.011587,0.010376,0.009126,0.007768,0.006425,0.005281],"default":[0.004005,0.003346,0.004427,0.005869,0.007472,0.009099,0.010827,0.012366,0.013168,0.014036,0.014491,0.01496,0.014287,0.013819,0.012771,0.011721,0.010351,0.00884,0.007531,0.006615]},"installment":{"labels":["0–75","75–150","150–225","225–300","300–375","375–450","450–525","525–600","600–675","675–750","750–825","825–900","900–975","975–1050","1050–1125","1125–1200","1200–1275","1275–1350","1350–1425","1425–1500"],"nondefault":[0.000321,0.000915,0.001746,0.001785,0.00205,0.001282,0.001341,0.000833,0.000852,0.000514,0.000502,0.00036,0.000226,0.000157,0.000147,0.000146,0.000106,3.6e-5,1e-5,2e-6],"default":[0.000199,0.000656,0.001309,0.001784,0.002054,0.001407,0.001412,0.001079,0.000847,0.00062,0.00051,0.000435,0.000291,0.000215,0.000144,0.000152,0.000125,6.4e-5,2.5e-5,6e-6]}},"summary":{"int_rate":{"nondefault":{"mean":12.64,"median":12.29,"p25":9.17,"p75":15.31},"default":{"mean":15.71,"median":15.04,"p25":12.29,"p75":18.55}},"dti":{"nondefault":{"mean":17.69,"median":17.09,"p25":11.41,"p75":23.41},"default":{"mean":20.01,"median":19.69,"p25":13.45,"p75":26.26}},"loan_amnt":{"nondefault":{"mean":14122,"median":12000,"p25":7500,"p75":20000},"default":{"mean":15640,"median":14400,"p25":9000,"p75":20750}},"annual_inc":{"nondefault":{"mean":76273,"median":65000,"p25":47000,"p75":93000},"default":{"mean":69931,"median":60000,"p25":43488,"p75":85000}},"revol_util":{"nondefault":{"mean":51.15,"median":51.4,"p25":32.6,"p75":70.2},"default":{"mean":54.45,"median":55.2,"p25":37.0,"p75":73.0}},"installment":{"nondefault":{"mean":431,"median":368,"p25":241,"p75":573},"default":{"mean":467,"median":404,"p25":275,"p75":609}},"delinq_2yrs":{"nondefault":{"mean":0.31,"median":0,"p25":0,"p75":0},"default":{"mean":0.35,"median":0,"p25":0,"p75":0}},"inq_last_6mths":{"nondefault":{"mean":0.63,"median":0,"p25":0,"p75":1},"default":{"mean":0.78,"median":0,"p25":0,"p75":1}},"open_acc":{"nondefault":{"mean":11.51,"median":11,"p25":8,"p75":14},"default":{"mean":11.87,"median":11,"p25":8,"p75":15}},"pub_rec":{"nondefault":{"mean":0.21,"median":0,"p25":0,"p75":0},"default":{"mean":0.25,"median":0,"p25":0,"p75":0}},"total_acc":{"nondefault":{"mean":25.08,"median":23,"p25":16,"p75":32},"default":{"mean":24.6,"median":23,"p25":16,"p75":31}},"revol_bal":{"nondefault":{"mean":16475,"median":11149,"p25":5933,"p75":19914},"default":{"mean":15373,"median":11021,"p25":5930,"p75":19076}}},"cat_rates":{"grade":[{"grade":"G","rate":51.38,"count":9442},{"grade":"F","rate":46.65,"count":32564},{"grade":"E","rate":40.23,"count":94671},{"grade":"D","rate":32.44,"count":201793},{"grade":"C","rate":24.34,"count":379533},{"grade":"B","rate":14.7,"count":386094},{"grade":"A","rate":6.74,"count":227924}],"term":[{"term":"60 months","rate":34.75,"count":325727},{"term":"36 months","rate":17.38,"count":1006294}],"home_ownership":[{"home_ownership":"RENT","rate":24.99,"count":530384},{"home_ownership":"OWN","rate":22.52,"count":143224},{"home_ownership":"MORTGAGE","rate":18.72,"count":657895}],"verification_status":[{"verification_status":"Verified","rate":25.44,"count":416490},{"verification_status":"Source Verified","rate":22.77,"count":514750},{"verification_status":"Not Verified","rate":16.21,"count":400781}],"purpose":[{"purpose":"small_business","rate":31.76,"count":15583},{"purpose":"moving","rate":25.21,"count":9430},{"purpose":"medical","rate":23.85,"count":15454},{"purpose":"other","rate":23.21,"count":77317},{"purpose":"debt_consolidation","rate":22.77,"count":773524},{"purpose":"vacation","rate":21.08,"count":8952},{"purpose":"major_purchase","rate":20.6,"count":29124},{"purpose":"home_improvement","rate":19.51,"count":86410},{"purpose":"credit_card","rate":18.4,"count":290837},{"purpose":"car","rate":16.11,"count":14429},{"purpose":"wedding","rate":12.43,"count":2350}]},"pivot_grade_term":{"grades":["A","B","C","D","E","F","G"],"terms":["36 months","60 months"],"values":[[6.59,12.04],[13.93,20.21],[22.11,30.11],[28.69,38.72],[34.46,43.84],[39.25,48.85],[48.88,51.92]]},"pivot_grade_purpose":{"grades":["A","B","C","D","E","F","G"],"purposes":["credit_card","debt_consolidation","home_improvement","other","small_business"],"values":[[6.54,6.72,6.14,7.98,14.05],[14.46,14.63,14.45,15.19,23.22],[24.93,24.48,23.41,22.92,28.87],[33.45,33.14,29.82,28.78,34.72],[41.41,41.37,36.46,36.17,41.01],[45.34,48.74,41.87,41.76,45.18],[49.62,52.77,45.08,51.13,52.05]]},"pivot_grade_amnt":{"grades":["A","B","C","D","E","F","G"],"bands":["<5k","5-10k","10-20k","20-30k","30-40k"],"values":[[7.17,7.03,6.39,6.25,8.77],[13.49,14.54,14.81,15.65,16.39],[20.08,23.02,26.15,26.22,25.28],[23.96,30.1,35.63,35.29,32.54],[27.77,37.13,43.47,42.39,39.14],[30.45,41.55,49.63,47.82,47.91],[38.55,50.16,53.73,51.04,49.81]]},"segments":[{"grade":"A","term":"36 months","purpose":"car","rate":5.65,"count":3559},{"grade":"A","term":"36 months","purpose":"credit_card","rate":6.42,"count":70680},{"grade":"A","term":"36 months","purpose":"debt_consolidation","rate":6.57,"count":108650},{"grade":"A","term":"36 months","purpose":"home_improvement","rate":5.93,"count":17500},{"grade":"A","term":"36 months","purpose":"house","rate":7.7,"count":909},{"grade":"A","term":"36 months","purpose":"major_purchase","rate":6.13,"count":6285},{"grade":"A","term":"36 months","purpose":"medical","rate":9.27,"count":1899},{"grade":"A","term":"36 months","purpose":"moving","rate":10.09,"count":793},{"grade":"A","term":"36 months","purpose":"other","rate":7.88,"count":8390},{"grade":"A","term":"36 months","purpose":"small_business","rate":13.69,"count":1381},{"grade":"A","term":"36 months","purpose":"vacation","rate":9.56,"count":1130},{"grade":"A","term":"36 months","purpose":"wedding","rate":5.0,"count":440},{"grade":"A","term":"60 months","purpose":"credit_card","rate":11.97,"count":1646},{"grade":"A","term":"60 months","purpose":"debt_consolidation","rate":12.17,"count":3031},{"grade":"A","term":"60 months","purpose":"home_improvement","rate":11.2,"count":732},{"grade":"A","term":"60 months","purpose":"small_business","rate":28.57,"count":35},{"grade":"B","term":"36 months","purpose":"car","rate":12.22,"count":3806},{"grade":"B","term":"36 months","purpose":"credit_card","rate":13.57,"count":89429},{"grade":"B","term":"36 months","purpose":"debt_consolidation","rate":13.89,"count":190625},{"grade":"B","term":"36 months","purpose":"home_improvement","rate":13.68,"count":20725},{"grade":"B","term":"36 months","purpose":"major_purchase","rate":14.16,"count":7025},{"grade":"B","term":"36 months","purpose":"medical","rate":16.55,"count":3487},{"grade":"B","term":"36 months","purpose":"moving","rate":18.5,"count":1730},{"grade":"B","term":"36 months","purpose":"other","rate":14.65,"count":15784},{"grade":"B","term":"36 months","purpose":"small_business","rate":21.75,"count":2184},{"grade":"B","term":"36 months","purpose":"vacation","rate":16.35,"count":2177},{"grade":"B","term":"36 months","purpose":"wedding","rate":10.49,"count":486},{"grade":"B","term":"60 months","purpose":"credit_card","rate":20.81,"count":12585},{"grade":"B","term":"60 months","purpose":"debt_consolidation","rate":20.0,"count":26310},{"grade":"B","term":"60 months","purpose":"home_improvement","rate":18.47,"count":3953},{"grade":"B","term":"60 months","purpose":"major_purchase","rate":21.72,"count":1174},{"grade":"B","term":"60 months","purpose":"other","rate":21.32,"count":1393},{"grade":"B","term":"60 months","purpose":"small_business","rate":31.97,"count":366},{"grade":"C","term":"36 months","purpose":"car","rate":19.34,"count":2906},{"grade":"C","term":"36 months","purpose":"credit_card","rate":22.14,"count":49198},{"grade":"C","term":"36 months","purpose":"debt_consolidation","rate":22.27,"count":163421},{"grade":"C","term":"36 months","purpose":"home_improvement","rate":21.52,"count":16526},{"grade":"C","term":"36 months","purpose":"major_purchase","rate":20.42,"count":5890},{"grade":"C","term":"36 months","purpose":"medical","rate":24.2,"count":4206},{"grade":"C","term":"36 months","purpose":"moving","rate":21.69,"count":2660},{"grade":"C","term":"36 months","purpose":"other","rate":21.45,"count":20613},{"grade":"C","term":"36 months","purpose":"small_business","rate":26.51,"count":3320},{"grade":"C","term":"36 months","purpose":"vacation","rate":20.76,"count":2828},{"grade":"C","term":"36 months","purpose":"wedding","rate":12.41,"count":427},{"grade":"C","term":"60 months","purpose":"credit_card","rate":30.63,"count":24101},{"grade":"C","term":"60 months","purpose":"debt_consolidation","rate":29.84,"count":67201},{"grade":"C","term":"60 months","purpose":"home_improvement","rate":27.91,"count":6950},{"grade":"C","term":"60 months","purpose":"major_purchase","rate":33.67,"count":1770},{"grade":"C","term":"60 months","purpose":"other","rate":33.29,"count":2920},{"grade":"C","term":"60 months","purpose":"small_business","rate":41.06,"count":643},{"grade":"D","term":"36 months","purpose":"car","rate":26.08,"count":1273},{"grade":"D","term":"36 months","purpose":"credit_card","rate":28.64,"count":15863},{"grade":"D","term":"36 months","purpose":"debt_consolidation","rate":29.36,"count":74897},{"grade":"D","term":"36 months","purpose":"home_improvement","rate":26.96,"count":7275},{"grade":"D","term":"36 months","purpose":"major_purchase","rate":28.65,"count":2831},{"grade":"D","term":"36 months","purpose":"medical","rate":29.26,"count":2444},{"grade":"D","term":"36 months","purpose":"moving","rate":27.87,"count":2009},{"grade":"D","term":"36 months","purpose":"other","rate":26.43,"count":13540},{"grade":"D","term":"36 months","purpose":"small_business","rate":31.9,"count":2931},{"grade":"D","term":"36 months","purpose":"vacation","rate":24.73,"count":1593},{"grade":"D","term":"60 months","purpose":"credit_card","rate":39.26,"count":13118},{"grade":"D","term":"60 months","purpose":"debt_consolidation","rate":38.64,"count":51348},{"grade":"D","term":"60 months","purpose":"home_improvement","rate":34.47,"count":4494},{"grade":"D","term":"60 months","purpose":"major_purchase","rate":43.5,"count":1246},{"grade":"D","term":"60 months","purpose":"other","rate":40.57,"count":2699},{"grade":"D","term":"60 months","purpose":"small_business","rate":46.39,"count":707},{"grade":"E","term":"36 months","purpose":"credit_card","rate":35.36,"count":3213},{"grade":"E","term":"36 months","purpose":"debt_consolidation","rate":35.85,"count":20417},{"grade":"E","term":"36 months","purpose":"home_improvement","rate":31.38,"count":2145},{"grade":"E","term":"36 months","purpose":"major_purchase","rate":34.91,"count":822},{"grade":"E","term":"36 months","purpose":"medical","rate":32.24,"count":856},{"grade":"E","term":"36 months","purpose":"moving","rate":32.05,"count":855},{"grade":"E","term":"36 months","purpose":"other","rate":31.27,"count":4996},{"grade":"E","term":"36 months","purpose":"small_business","rate":36.77,"count":1436},{"grade":"E","term":"60 months","purpose":"credit_card","rate":44.01,"count":7489},{"grade":"E","term":"60 months","purpose":"debt_consolidation","rate":44.14,"count":40831},{"grade":"E","term":"60 months","purpose":"home_improvement","rate":39.52,"count":3568},{"grade":"E","term":"60 months","purpose":"major_purchase","rate":45.8,"count":1011},{"grade":"E","term":"60 months","purpose":"other","rate":45.24,"count":2699},{"grade":"E","term":"60 months","purpose":"small_business","rate":47.58,"count":929},{"grade":"F","term":"36 months","purpose":"debt_consolidation","rate":42.32,"count":3674},{"grade":"F","term":"36 months","purpose":"home_improvement","rate":36.82,"count":421},{"grade":"F","term":"36 months","purpose":"other","rate":35.4,"count":1240},{"grade":"F","term":"36 months","purpose":"small_business","rate":40.47,"count":514},{"grade":"F","term":"60 months","purpose":"credit_card","rate":46.73,"count":2401},{"grade":"F","term":"60 months","purpose":"debt_consolidation","rate":50.11,"count":17267},{"grade":"F","term":"60 months","purpose":"home_improvement","rate":43.26,"count":1542},{"grade":"F","term":"60 months","purpose":"other","rate":46.09,"count":1818},{"grade":"F","term":"60 months","purpose":"small_business","rate":49.04,"count":626},{"grade":"G","term":"36 months","purpose":"debt_consolidation","rate":49.7,"count":825},{"grade":"G","term":"36 months","purpose":"other","rate":48.67,"count":263},{"grade":"G","term":"36 months","purpose":"small_business","rate":48.41,"count":157},{"grade":"G","term":"60 months","purpose":"credit_card","rate":49.91,"count":545},{"grade":"G","term":"60 months","purpose":"debt_consolidation","rate":53.27,"count":5027},{"grade":"G","term":"60 months","purpose":"home_improvement","rate":44.33,"count":485},{"grade":"G","term":"60 months","purpose":"other","rate":51.98,"count":756},{"grade":"G","term":"60 months","purpose":"small_business","rate":53.67,"count":354}]};
+
+// ── Filter State ──────────────────────────────────
+const filters = { grade: new Set(), term: new Set(), purpose: new Set() };
+const OVERALL_RATE = DATA.kpi.default_rate;
+
+// ── Color helpers ─────────────────────────────────
+function rateColor(r, a=1){
+  if(r>=40) return `rgba(185,28,28,${a})`;
+  if(r>=30) return `rgba(220,38,38,${a})`;
+  if(r>=20) return `rgba(245,158,11,${a})`;
+  if(r>=10) return `rgba(37,99,235,${a})`;
+  return `rgba(22,163,74,${a})`;
+}
+function heatBg(val){
+  const t=Math.min(val/60,1);
+  const stops=[
+    [22,163,74],[132,204,22],[245,208,11],[249,115,22],[220,38,38],[185,28,28]
+  ];
+  const idx=Math.min(Math.floor(t*(stops.length-1)),stops.length-2);
+  const frac=t*(stops.length-1)-idx;
+  const [r1,g1,b1]=stops[idx],[r2,g2,b2]=stops[idx+1];
+  const r=Math.round(r1+(r2-r1)*frac),g=Math.round(g1+(g2-g1)*frac),b=Math.round(b1+(b2-b1)*frac);
+  return `rgb(${r},${g},${b})`;
+}
+
+// ── Tab switching ─────────────────────────────────
+function switchTab(t){
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.navtab').forEach(n=>n.classList.remove('active'));
+  document.getElementById('page-'+t).classList.add('active');
+  document.querySelectorAll('.navtab').forEach(n=>{
+    if(n.textContent.toLowerCase().includes(t.slice(0,3))) n.classList.add('active');
+  });
+}
+
+// ── Build dropdown filters ────────────────────────
+function buildChips(){
+  const grades=['A','B','C','D','E','F','G'];
+  const terms=['36 months','60 months'];
+  const purposes=[...new Set(DATA.segments.map(s=>s.purpose))].sort();
+
+  makeDropdown('dd-grade',  'Grade',   grades,    'grade');
+  makeDropdown('dd-term',   'Term',    terms,     'term');
+  makeDropdown('dd-purpose','Purpose', purposes,  'purpose');
+
+  // Close dropdowns when clicking outside
+  document.addEventListener('click', e=>{
+    document.querySelectorAll('.dd-panel.open').forEach(p=>{
+      if(!p.closest('.dd-wrap').contains(e.target)) closeAllDropdowns();
+    });
+  });
+}
+
+function makeDropdown(wrapperId, label, values, key){
+  const wrap=document.getElementById(wrapperId);
+  const btn=document.createElement('div');
+  btn.className='dd-btn';
+  btn.id='btn-'+key;
+  btn.innerHTML=`<span id="dd-label-${key}">${label}</span><span class="dd-arrow">▼</span>`;
+  btn.onclick=(e)=>{ e.stopPropagation(); toggleDropdown(key); };
+
+  const panel=document.createElement('div');
+  panel.className='dd-panel';
+  panel.id='panel-'+key;
+
+  values.forEach(v=>{
+    const opt=document.createElement('div');
+    opt.className='dd-option';
+    opt.dataset.value=v;
+    opt.innerHTML=`<input type="checkbox" id="chk-${key}-${v.replace(/\s/g,'_')}"><label style="cursor:pointer;flex:1" for="chk-${key}-${v.replace(/\s/g,'_')}">${v.replace(/_/g,' ')}</label>`;
+    opt.querySelector('input').onclick=(e)=>{ e.stopPropagation(); toggleOption(key,v,opt); };
+    opt.querySelector('label').onclick=(e)=>{ e.stopPropagation(); const cb=opt.querySelector('input'); cb.checked=!cb.checked; toggleOption(key,v,opt); };
+    panel.appendChild(opt);
+  });
+
+  wrap.appendChild(btn);
+  wrap.appendChild(panel);
+}
+
+function toggleDropdown(key){
+  const isOpen=document.getElementById('panel-'+key).classList.contains('open');
+  closeAllDropdowns();
+  if(!isOpen){
+    document.getElementById('panel-'+key).classList.add('open');
+    document.getElementById('btn-'+key).classList.add('open');
+  }
+}
+
+function closeAllDropdowns(){
+  document.querySelectorAll('.dd-panel').forEach(p=>p.classList.remove('open'));
+  document.querySelectorAll('.dd-btn').forEach(b=>b.classList.remove('open'));
+}
+
+function toggleOption(key, val, optEl){
+  const cb=optEl.querySelector('input');
+  if(cb.checked){ filters[key].add(val); optEl.classList.add('selected'); }
+  else { filters[key].delete(val); optEl.classList.remove('selected'); }
+  updateDropdownLabel(key);
+  onFilterChange();
+}
+
+function updateDropdownLabel(key){
+  const count=filters[key].size;
+  const labelMap={grade:'Grade',term:'Term',purpose:'Purpose'};
+  const btn=document.getElementById('btn-'+key);
+  const labelEl=document.getElementById('dd-label-'+key);
+  if(count===0){
+    labelEl.innerHTML=labelMap[key];
+    btn.classList.remove('has-selection');
+  } else {
+    labelEl.innerHTML=`${labelMap[key]} <span class="dd-badge">${count}</span>`;
+    btn.classList.add('has-selection');
+  }
+}
+
+function toggleChip(el, key, val){
+  // kept for compatibility — not used with new dropdowns
+  if(filters[key].has(val)) filters[key].delete(val);
+  else filters[key].add(val);
+  onFilterChange();
+}
+
+function resetFilters(){
+  ['grade','term','purpose'].forEach(k=>{
+    filters[k].clear();
+    document.querySelectorAll(`#panel-${k} input[type=checkbox]`).forEach(cb=>cb.checked=false);
+    document.querySelectorAll(`#panel-${k} .dd-option`).forEach(o=>o.classList.remove('selected'));
+    updateDropdownLabel(k);
+  });
+  closeAllDropdowns();
+  onFilterChange();
+}
+
+function onFilterChange(){
+  updateOverviewKPIs();
+  updateSegmentPage();
+}
+
+// ── Filter segments ───────────────────────────────
+function filteredSegments(){
+  return DATA.segments.filter(s=>{
+    const gOk=filters.grade.size===0||filters.grade.has(s.grade);
+    const tOk=filters.term.size===0||filters.term.has(s.term);
+    const pOk=filters.purpose.size===0||filters.purpose.has(s.purpose);
+    return gOk&&tOk&&pOk;
+  });
+}
+
+// ── Update KPIs based on filters ──────────────────
+function updateOverviewKPIs(){
+  const segs=filteredSegments();
+  if(segs.length===0||
+    (filters.grade.size===0&&filters.term.size===0&&filters.purpose.size===0)){
+    document.getElementById('kpi-total').textContent='1,332,021';
+    document.getElementById('kpi-rate').textContent='21.6%';
+    document.getElementById('kpi-def-count').textContent='288,081 defaults';
+    document.getElementById('kpi-nd').textContent='78.4%';
+    document.getElementById('kpi-nd-count').textContent='1,043,940 paid';
+    return;
+  }
+  const totalN=segs.reduce((s,x)=>s+x.count,0);
+  const defaultN=segs.reduce((s,x)=>s+Math.round(x.count*x.rate/100),0);
+  const rate=(defaultN/totalN*100).toFixed(1);
+  document.getElementById('kpi-total').textContent=totalN.toLocaleString();
+  document.getElementById('kpi-rate').textContent=rate+'%';
+  document.getElementById('kpi-def-count').textContent=defaultN.toLocaleString()+' defaults';
+  document.getElementById('kpi-nd').textContent=(100-parseFloat(rate)).toFixed(1)+'%';
+  document.getElementById('kpi-nd-count').textContent=(totalN-defaultN).toLocaleString()+' paid';
+}
+
+// ── Chart.js default options ──────────────────────
+Chart.defaults.font.family="'Segoe UI',system-ui,sans-serif";
+Chart.defaults.color='#94A3B8';
+Chart.defaults.plugins.tooltip.cornerRadius=6;
+
+const BLUE='#2563EB',RED='#DC2626',GREEN='#16A34A',ORANGE='#D97706';
+
+// ── Page 1 Charts ─────────────────────────────────
+function buildOverviewCharts(){
+  // Donut
+  new Chart(document.getElementById('c-donut'),{
+    type:'doughnut',
+    data:{labels:['Non-Default (78.4%)','Default (21.6%)'],
+      datasets:[{data:[1043940,288081],backgroundColor:[BLUE,RED],borderWidth:3,borderColor:'#fff',hoverOffset:6}]},
+    options:{responsive:true,maintainAspectRatio:false,cutout:'65%',
+      plugins:{legend:{position:'bottom',labels:{padding:18,font:{size:12}}},
+        tooltip:{callbacks:{label:c=>` ${c.label}: ${c.parsed.toLocaleString()} loans`}}}}
+  });
+
+  // Grade bar
+  const gradeData=DATA.cat_rates.grade.slice().reverse();
+  new Chart(document.getElementById('c-grade'),{
+    type:'bar',
+    data:{labels:gradeData.map(g=>g.grade),
+      datasets:[{label:'Default Rate (%)',data:gradeData.map(g=>g.rate),
+        backgroundColor:gradeData.map(g=>rateColor(g.rate,0.85)),borderRadius:6,borderSkipped:false}]},
+    options:{responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>` ${c.parsed.y.toFixed(1)}% default rate`}}},
+      scales:{y:{beginAtZero:true,max:60,ticks:{callback:v=>v+'%'},grid:{color:'#F1F5F9'}},x:{grid:{display:false}}}}
+  });
+
+  // Term
+  const termD=DATA.cat_rates.term.slice().reverse();
+  new Chart(document.getElementById('c-term'),{
+    type:'bar',
+    data:{labels:termD.map(t=>t.term),
+      datasets:[{data:termD.map(t=>t.rate),backgroundColor:[BLUE,RED],borderRadius:8,borderSkipped:false,barThickness:50}]},
+    options:{responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>` ${c.parsed.y.toFixed(1)}%`}}},
+      scales:{y:{beginAtZero:true,max:45,ticks:{callback:v=>v+'%'},grid:{color:'#F1F5F9'}},x:{grid:{display:false}}}}
+  });
+
+  // Int rate
+  const intBands=['<8%','8-12%','12-16%','16-20%','>20%'],intRates=[6.55,14.75,23.07,33.29,42.82];
+  new Chart(document.getElementById('c-int'),{
+    type:'bar',
+    data:{labels:intBands,
+      datasets:[{data:intRates,backgroundColor:intRates.map(r=>rateColor(r,0.85)),borderRadius:6,borderSkipped:false}]},
+    options:{responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>` ${c.parsed.y.toFixed(1)}%`}}},
+      scales:{y:{beginAtZero:true,max:55,ticks:{callback:v=>v+'%'},grid:{color:'#F1F5F9'}},x:{grid:{display:false}}}}
+  });
+
+  // DTI
+  const dtiBands=['0-10','10-20','20-30','30-40','40+'],dtiRates=[16.42,19.36,24.73,31.2,37.98];
+  new Chart(document.getElementById('c-dti'),{
+    type:'line',
+    data:{labels:dtiBands,
+      datasets:[{data:dtiRates,borderColor:RED,backgroundColor:'rgba(220,38,38,.07)',fill:true,tension:.35,
+        pointRadius:5,pointBackgroundColor:dtiRates.map(r=>rateColor(r)),pointBorderColor:'#fff',pointBorderWidth:2}]},
+    options:{responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>` ${c.parsed.y.toFixed(1)}%`}}},
+      scales:{y:{min:13,max:42,ticks:{callback:v=>v+'%'},grid:{color:'#F1F5F9'}},x:{grid:{display:false}}}}
+  });
+
+  // Purpose (horizontal)
+  const pur=DATA.cat_rates.purpose.slice().reverse();
+  new Chart(document.getElementById('c-purpose'),{
+    type:'bar',
+    data:{labels:pur.map(p=>p.purpose.replace(/_/g,' ')),
+      datasets:[{data:pur.map(p=>p.rate),backgroundColor:pur.map(p=>rateColor(p.rate,0.85)),borderRadius:5,borderSkipped:false}]},
+    options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>` ${c.parsed.x.toFixed(1)}%`}}},
+      scales:{x:{beginAtZero:true,max:38,ticks:{callback:v=>v+'%'},grid:{color:'#F1F5F9'}},y:{grid:{display:false},ticks:{font:{size:10}}}}}
+  });
+
+  // Home ownership
+  const homeL=['MORTGAGE','OWN','RENT','Not Verified','Source Verified','Verified'];
+  const homeR=[18.72,22.52,24.99,16.21,22.77,25.44];
+  new Chart(document.getElementById('c-home'),{
+    type:'bar',
+    data:{labels:homeL,datasets:[{data:homeR,backgroundColor:homeR.map(r=>rateColor(r,0.85)),borderRadius:6,borderSkipped:false}]},
+    options:{responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>` ${c.parsed.y.toFixed(1)}%`}}},
+      scales:{y:{beginAtZero:true,max:33,ticks:{callback:v=>v+'%'},grid:{color:'#F1F5F9'}},x:{grid:{display:false},ticks:{font:{size:10}}}}}
+  });
+}
+
+// ── Page 2 — Profiler ─────────────────────────────
+let profilerChart=null;
+const PROF_META={
+  int_rate:{label:'Interest Rate (%)',fmt:v=>v.toFixed(2)+'%',insight:v=>`Default borrowers have +${(v.default.mean-v.nondefault.mean).toFixed(2)}% higher average rate`,higher:'bad'},
+  dti:{label:'Debt-to-Income Ratio',fmt:v=>v.toFixed(1),insight:v=>`Default DTI is ${(v.default.median-v.nondefault.median).toFixed(1)} points higher (median)`,higher:'bad'},
+  loan_amnt:{label:'Loan Amount ($)',fmt:v=>'$'+v.toLocaleString(),insight:v=>`Default loans are $${(v.default.median-v.nondefault.median).toLocaleString()} larger (median)`,higher:'bad'},
+  annual_inc:{label:'Annual Income ($)',fmt:v=>'$'+v.toLocaleString(),insight:v=>`Default borrowers earn $${(v.nondefault.median-v.default.median).toLocaleString()} less/yr (median)`,higher:'good'},
+  revol_util:{label:'Revolving Utilization (%)',fmt:v=>v.toFixed(1)+'%',insight:v=>`Default borrowers use ${(v.default.median-v.nondefault.median).toFixed(1)}% more of revolving credit`,higher:'bad'},
+  installment:{label:'Monthly Installment ($)',fmt:v=>'$'+v.toLocaleString(),insight:v=>`Default loans have $${(v.default.median-v.nondefault.median).toFixed(0)} higher monthly payment`,higher:'bad'},
+};
+
+function selectProfiler(key, el){
+  document.querySelectorAll('.ptab').forEach(t=>t.classList.remove('active'));
+  el.classList.add('active');
+
+  const h=DATA.histograms[key];
+  const s=DATA.summary[key];
+  const meta=PROF_META[key];
+
+  document.getElementById('prof-chart-title').textContent=meta.label+' Distribution';
+  document.getElementById('prof-stat-title').textContent=meta.label+' — Statistics';
+
+  // Histogram
+  if(profilerChart) profilerChart.destroy();
+  profilerChart=new Chart(document.getElementById('c-profiler-hist'),{
+    type:'bar',
+    data:{labels:h.labels,datasets:[
+      {label:'Non-Default',data:h.nondefault,backgroundColor:'rgba(37,99,235,0.45)',borderColor:BLUE,borderWidth:1,borderRadius:3},
+      {label:'Default',data:h.default,backgroundColor:'rgba(220,38,38,0.45)',borderColor:RED,borderWidth:1,borderRadius:3}
+    ]},
+    options:{responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{display:false},tooltip:{mode:'index',intersect:false,
+        callbacks:{label:c=>` ${c.dataset.label}: ${(c.parsed.y*100).toFixed(3)}%`}}},
+      scales:{x:{grid:{display:false},ticks:{maxRotation:45,font:{size:9}}},
+        y:{beginAtZero:true,ticks:{callback:v=>(v*100).toFixed(2)+'%'},grid:{color:'#F1F5F9'}}}},
+  });
+
+  // Stats
+  const fmt=meta.fmt;
+  document.getElementById('nd-mean').textContent=fmt(s.nondefault.mean);
+  document.getElementById('d-mean').textContent=fmt(s.default.mean);
+  document.getElementById('nd-median').textContent=fmt(s.nondefault.median);
+  document.getElementById('d-median').textContent=fmt(s.default.median);
+  document.getElementById('nd-p25').textContent=fmt(s.nondefault.p25);
+  document.getElementById('d-p25').textContent=fmt(s.default.p25);
+  document.getElementById('nd-p75').textContent=fmt(s.nondefault.p75);
+  document.getElementById('d-p75').textContent=fmt(s.default.p75);
+
+  // Mean comparison bar
+  const cEl=document.getElementById('mean-compare-bar');
+  const ndM=s.nondefault.mean, dM=s.default.mean;
+  const maxM=Math.max(ndM,dM)*1.15;
+  const ndW=(ndM/maxM*200).toFixed(0), dW=(dM/maxM*200).toFixed(0);
+  const diff=((dM-ndM)/ndM*100).toFixed(1);
+  const diffColor=((meta.higher==='bad'&&dM>ndM)||(meta.higher==='good'&&dM<ndM))?RED:GREEN;
+  cEl.innerHTML=`
+    <div style="width:80px;text-align:right;font-size:.75rem;color:var(--gray-400)">Non-Default</div>
+    <div style="flex:1">
+      <div style="height:12px;background:${BLUE};border-radius:4px;width:${ndW}px;max-width:100%;margin-bottom:4px"></div>
+      <div style="height:12px;background:${RED};border-radius:4px;width:${dW}px;max-width:100%"></div>
+    </div>
+    <div style="width:80px;text-align:right;font-size:.75rem;color:var(--gray-400)">Default</div>
+    <div style="font-size:.8rem;font-weight:700;color:${diffColor};margin-left:8px">${diff>0?'+':''}${diff}%</div>
+  `;
+
+  // Insight pills
+  const pEl=document.getElementById('prof-pills');
+  pEl.innerHTML='';
+  const txt=meta.insight(s);
+  const cls=((meta.higher==='bad'&&dM>ndM)||(meta.higher==='good'&&dM<ndM))?'red':'green';
+  pEl.innerHTML=`<span class="pill ${cls}">${txt}</span>`;
+}
+
+// Full summary table
+function buildFullStatTable(){
+  const tbody=document.getElementById('full-stat-tbody');
+  const feats=[
+    ['int_rate','Interest Rate (%)','%'],
+    ['dti','DTI',null],
+    ['loan_amnt','Loan Amount ($)','$'],
+    ['annual_inc','Annual Income ($)','$'],
+    ['revol_util','Revolving Utilization (%)','%'],
+    ['installment','Monthly Installment ($)','$'],
+    ['delinq_2yrs','Delinquencies (2yr)',null],
+    ['inq_last_6mths','Inquiries (6m)',null],
+    ['open_acc','Open Accounts',null],
+    ['pub_rec','Public Records',null],
+    ['total_acc','Total Accounts',null],
+    ['revol_bal','Revolving Balance ($)','$'],
+  ];
+  const higherBad=new Set(['int_rate','dti','loan_amnt','revol_util','installment','delinq_2yrs','inq_last_6mths','pub_rec']);
+
+  feats.forEach(([k,label,fmt])=>{
+    const s=DATA.summary[k];
+    const nd=s.nondefault.median, d=s.default.median;
+    const diff=d-nd;
+    const pct=nd!==0?(diff/nd*100).toFixed(1):'—';
+    const isBad=(higherBad.has(k)&&diff>0)||(!higherBad.has(k)&&diff<0);
+    const dirColor=isBad?'var(--red)':'var(--green)';
+    const dirLabel=diff>0?'▲ Higher for defaulters':'▼ Lower for defaulters';
+    const ndFmt=fmt==='$'?'$'+nd.toLocaleString():fmt==='%'?nd+'%':nd;
+    const dFmt=fmt==='$'?'$'+d.toLocaleString():fmt==='%'?d+'%':d;
+    const tr=document.createElement('tr');
+    tr.innerHTML=`
+      <td class="grade-cell">${label}</td>
+      <td>${ndFmt}</td>
+      <td style="color:${isBad?'var(--red)':'inherit'};font-weight:700">${dFmt}</td>
+      <td style="color:${dirColor}">${diff>0?'+':''}${fmt==='$'?'$'+Math.abs(diff).toLocaleString():fmt==='%'?Math.abs(diff).toFixed(1)+'%':Math.abs(diff).toFixed(2)} (${pct>0?'+':''}${pct}%)</td>
+      <td style="color:${dirColor};font-size:.8rem">${dirLabel}</td>
+    `;
+    tbody.appendChild(tr);
+  });
+}
+
+// ── Page 3 — Segment Explorer ─────────────────────
+function updateSegmentPage(){
+  const segs=filteredSegments();
+  const el=document.getElementById('seg-result');
+  const sub=document.getElementById('seg-table-sub');
+
+  if(segs.length===0){
+    el.innerHTML='<div style="font-size:.9rem;color:var(--gray-400);text-align:center;padding:40px">No data for this filter combination</div>';
+    return;
+  }
+
+  const totalN=segs.reduce((s,x)=>s+x.count,0);
+  const defaultN=segs.reduce((s,x)=>s+Math.round(x.count*x.rate/100),0);
+  const rate=(defaultN/totalN*100);
+  const vsOverall=rate-OVERALL_RATE;
+  const rateColor2=rate>30?RED:rate>20?ORANGE:rate>12?BLUE:GREEN;
+  const vsColor=vsOverall>0?RED:GREEN;
+
+  const filterDesc=[
+    filters.grade.size?'Grade: '+[...filters.grade].join(',')+' ':'',
+    filters.term.size?'Term: '+[...filters.term].join(',')+' ':'',
+    filters.purpose.size?'Purpose: '+[...filters.purpose].join(',')+' ':''
+  ].filter(Boolean).join('| ') || 'All loans';
+  sub.textContent=`Showing ${segs.length} segments — ${filterDesc}`;
+
+  el.innerHTML=`
+    <div style="font-size:.88rem;font-weight:600;color:var(--gray-400);text-transform:uppercase;letter-spacing:.05em;margin-bottom:12px">Selected Segment: ${filterDesc}</div>
+    <div class="seg-metric">
+      <div class="seg-box">
+        <div class="seg-box-label">Total Loans</div>
+        <div class="seg-box-value" style="color:var(--gray-800)">${totalN.toLocaleString()}</div>
+        <div style="font-size:.72rem;color:var(--gray-400);margin-top:2px">${(totalN/DATA.kpi.total*100).toFixed(1)}% of portfolio</div>
+      </div>
+      <div class="seg-box">
+        <div class="seg-box-label">Default Rate</div>
+        <div class="seg-box-value" style="color:${rateColor2}">${rate.toFixed(1)}%</div>
+        <div class="seg-gauge"><div class="seg-gauge-fill" style="width:${Math.min(rate,100)}%;background:${rateColor2}"></div></div>
+      </div>
+      <div class="seg-box">
+        <div class="seg-box-label">vs Overall (21.6%)</div>
+        <div class="seg-box-value" style="color:${vsColor}">${vsOverall>0?'+':''}${vsOverall.toFixed(1)}pp</div>
+        <div style="font-size:.72rem;color:${vsColor};margin-top:2px">${vsOverall>0?'Higher than average':'Lower than average'}</div>
+      </div>
+      <div class="seg-box">
+        <div class="seg-box-label">Defaults (#)</div>
+        <div class="seg-box-value" style="color:${RED}">${defaultN.toLocaleString()}</div>
+      </div>
+      <div class="seg-box">
+        <div class="seg-box-label">Non-Defaults (#)</div>
+        <div class="seg-box-value" style="color:${GREEN}">${(totalN-defaultN).toLocaleString()}</div>
+      </div>
+    </div>
+  `;
+
+  // Segment table
+  const tbody=document.getElementById('seg-tbody');
+  tbody.innerHTML='';
+  const sorted=[...segs].sort((a,b)=>b.rate-a.rate);
+  sorted.forEach(s=>{
+    const tr=document.createElement('tr');
+    const rc=rateColor(s.rate);
+    tr.innerHTML=`
+      <td class="grade-cell">${s.grade}</td>
+      <td>${s.term}</td>
+      <td>${s.purpose.replace(/_/g,' ')}</td>
+      <td>${s.count.toLocaleString()}</td>
+      <td style="color:${rc};font-weight:700">${s.rate.toFixed(1)}%</td>
+    `;
+    tbody.appendChild(tr);
+  });
+}
+
+function sortSegTable(by){
+  const segs=filteredSegments();
+  const sorted=[...segs].sort((a,b)=>b[by]-a[by]);
+  const tbody=document.getElementById('seg-tbody');
+  tbody.innerHTML='';
+  sorted.forEach(s=>{
+    const tr=document.createElement('tr');
+    const rc=rateColor(s.rate);
+    tr.innerHTML=`
+      <td class="grade-cell">${s.grade}</td>
+      <td>${s.term}</td>
+      <td>${s.purpose.replace(/_/g,' ')}</td>
+      <td>${s.count.toLocaleString()}</td>
+      <td style="color:${rc};font-weight:700">${s.rate.toFixed(1)}%</td>
+    `;
+    tbody.appendChild(tr);
+  });
+}
+
+function buildSegmentCharts(){
+  // Grade × Term grouped bar
+  const gt=DATA.pivot_grade_term;
+  new Chart(document.getElementById('c-grade-term'),{
+    type:'bar',
+    data:{labels:gt.grades,datasets:[
+      {label:'36 months',data:gt.values.map(r=>r[0]),backgroundColor:BLUE+'CC',borderRadius:4},
+      {label:'60 months',data:gt.values.map(r=>r[1]),backgroundColor:RED+'CC',borderRadius:4},
+    ]},
+    options:{responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{position:'bottom',labels:{padding:14}},
+        tooltip:{callbacks:{label:c=>` ${c.dataset.label}: ${c.parsed.y.toFixed(1)}%`}}},
+      scales:{y:{beginAtZero:true,max:60,ticks:{callback:v=>v+'%'},grid:{color:'#F1F5F9'}},x:{grid:{display:false}}}}
+  });
+
+  // Grade × Purpose multi-line
+  const gp=DATA.pivot_grade_purpose;
+  const pColors=[BLUE,RED,GREEN,ORANGE,'#7C3AED'];
+  new Chart(document.getElementById('c-grade-purpose'),{
+    type:'line',
+    data:{labels:gp.grades,datasets:gp.purposes.map((p,i)=>({
+      label:p.replace(/_/g,' '),
+      data:gp.values.map(r=>r[i]),
+      borderColor:pColors[i],backgroundColor:pColors[i]+'22',
+      tension:.3,pointRadius:4,pointBorderColor:'#fff',pointBorderWidth:1.5,fill:false
+    }))},
+    options:{responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{position:'bottom',labels:{padding:12,font:{size:10}}},
+        tooltip:{mode:'index',intersect:false,callbacks:{label:c=>` ${c.dataset.label}: ${c.parsed.y.toFixed(1)}%`}}},
+      scales:{y:{beginAtZero:true,max:60,ticks:{callback:v=>v+'%'},grid:{color:'#F1F5F9'}},x:{grid:{display:false}}}}
+  });
+}
+
+// ── Page 4 — Heatmaps ─────────────────────────────
+function buildHeatmaps(){
+  // Grade × Amount
+  const ga=DATA.pivot_grade_amnt;
+  const tbl1=document.getElementById('hm-grade-amnt');
+  let h='<tr><th style="text-align:left;padding-left:14px">Grade</th>'+ga.bands.map(b=>`<th>${b}</th>`).join('')+'</tr>';
+  ga.grades.forEach((g,i)=>{
+    h+=`<tr><td class="grade-cell">${g}</td>`;
+    ga.values[i].forEach(v=>{
+      const bg=v!=null?heatBg(v):'#f8fafc';
+      const tc=v>30?'white':'#1E293B';
+      h+=`<td style="background:${bg};color:${tc}">${v!=null?v.toFixed(1)+'%':'—'}</td>`;
+    });
+    h+='</tr>';
+  });
+  tbl1.innerHTML=h;
+
+  // Grade × Term
+  const gt2=DATA.pivot_grade_term;
+  const tbl2=document.getElementById('hm-grade-term');
+  let h2='<tr><th style="text-align:left;padding-left:14px">Grade</th>'+gt2.terms.map(t=>`<th>${t}</th>`).join('')+'</tr>';
+  gt2.grades.forEach((g,i)=>{
+    h2+=`<tr><td class="grade-cell">${g}</td>`;
+    gt2.values[i].forEach(v=>{
+      const bg=heatBg(v);const tc=v>30?'white':'#1E293B';
+      h2+=`<td style="background:${bg};color:${tc}">${v.toFixed(1)}%</td>`;
+    });
+    h2+='</tr>';
+  });
+  tbl2.innerHTML=h2;
+
+  // Grade × Purpose
+  const gp2=DATA.pivot_grade_purpose;
+  const tbl3=document.getElementById('hm-grade-purpose');
+  let h3='<tr><th style="text-align:left;padding-left:14px">Grade</th>'+gp2.purposes.map(p=>`<th>${p.replace(/_/g,' ')}</th>`).join('')+'</tr>';
+  gp2.grades.forEach((g,i)=>{
+    h3+=`<tr><td class="grade-cell">${g}</td>`;
+    gp2.values[i].forEach(v=>{
+      const bg=v!=null?heatBg(v):'#f8fafc';const tc=v>30?'white':'#1E293B';
+      h3+=`<td style="background:${bg};color:${tc}">${v!=null?v.toFixed(1)+'%':'—'}</td>`;
+    });
+    h3+='</tr>';
+  });
+  tbl3.innerHTML=h3;
+
+  // Color scale bar
+  const cs=document.getElementById('colorscale');
+  for(let i=0;i<=100;i++){
+    const d=document.createElement('div');
+    d.style.cssText=`flex:1;background:${heatBg(i*0.6)}`;
+    cs.appendChild(d);
+  }
+}
+
+// ── INIT ──────────────────────────────────────────
+buildChips();
+buildOverviewCharts();
+selectProfiler('int_rate', document.querySelector('.ptab'));
+buildFullStatTable();
+buildSegmentCharts();
+updateSegmentPage();
+buildHeatmaps();
+</script>
+</body>
+</html>
